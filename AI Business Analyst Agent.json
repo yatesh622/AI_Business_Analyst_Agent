@@ -1,0 +1,1037 @@
+{
+  "name": "AI Business Analyst Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(item => item.json);\n\n// SQL output is DESC, so latest day is first\nconst latest = rows[0];\nconst previous = rows[1] || rows[0];\n\nfunction pctChange(current, previous) {\n  current = Number(current);\n  previous = Number(previous);\n\n  if (!previous || previous === 0) return 0;\n\n  return Number((((current - previous) / previous) * 100).toFixed(2));\n}\n\nfunction round2(value) {\n  return Number(Number(value || 0).toFixed(2));\n}\n\nfunction safeText(value) {\n  return value === null || value === undefined || value === \"\" ? \"Not Available\" : String(value);\n}\n\nfunction genderLabel(value) {\n  if (value === \"F\") return \"Female\";\n  if (value === \"M\") return \"Male\";\n  return safeText(value);\n}\n\nfunction cityLabel(value) {\n  return value === null || value === undefined || value === \"\" ? \"Not Available\" : `City ${value}`;\n}\n\nconst revenueChange = pctChange(latest.revenue, previous.revenue);\nconst transactionsChange = pctChange(latest.total_transactions, previous.total_transactions);\nconst customersChange = pctChange(latest.active_customers, previous.active_customers);\nconst quantityChange = pctChange(latest.total_quantity, previous.total_quantity);\nconst aovChange = pctChange(latest.avg_order_value, previous.avg_order_value);\nconst returnAmountChange = pctChange(latest.return_amount, previous.return_amount);\nconst returnTxnChange = pctChange(latest.return_transactions, previous.return_transactions);\n\nconst latestTransactions = Number(latest.total_transactions);\n\nconst anomalyRules = [\n  \"Revenue Drop > 10%\",\n  \"Transaction Drop > 10%\",\n  \"Customer Drop > 10%\",\n  \"Quantity Sold Drop > 10%\",\n  \"AOV Drop > 10% when transactions >= 5\",\n  \"Return Amount Increase > 20%\"\n];\n\nlet anomalies = [];\n\nif (revenueChange <= -10) {\n  anomalies.push(`Revenue decreased by ${Math.abs(revenueChange)}%`);\n}\n\nif (transactionsChange <= -10) {\n  anomalies.push(`Transactions decreased by ${Math.abs(transactionsChange)}%`);\n}\n\nif (customersChange <= -10) {\n  anomalies.push(`Active customers decreased by ${Math.abs(customersChange)}%`);\n}\n\nif (quantityChange <= -10) {\n  anomalies.push(`Quantity sold decreased by ${Math.abs(quantityChange)}%`);\n}\n\nif (latestTransactions >= 5 && aovChange <= -10) {\n  anomalies.push(`Average Order Value decreased by ${Math.abs(aovChange)}%`);\n}\n\nif (returnAmountChange >= 20) {\n  anomalies.push(`Return amount increased by ${returnAmountChange}%`);\n}\n\nlet rootCauses = [];\n\nif (revenueChange <= -10 && transactionsChange <= -10) {\n  rootCauses.push(\"Revenue decline is mainly linked to fewer sales transactions.\");\n}\n\nif (revenueChange <= -10 && customersChange <= -10) {\n  rootCauses.push(\"Revenue decline may also be linked to reduced customer activity.\");\n}\n\nif (revenueChange <= -10 && quantityChange <= -10) {\n  rootCauses.push(\"Revenue decline may be supported by lower quantity sold.\");\n}\n\nif (\n  latestTransactions >= 5 &&\n  revenueChange <= -10 &&\n  aovChange <= -10 &&\n  transactionsChange > -10\n) {\n  rootCauses.push(\"Revenue decline is mainly linked to lower average order value while transaction volume remained relatively stable.\");\n}\n\nif (returnAmountChange >= 20) {\n  rootCauses.push(`Increased returns may be affecting overall performance, especially in ${safeText(latest.top_return_category)} category.`);\n}\n\nif (rootCauses.length === 0) {\n  rootCauses.push(\"No major root cause detected from current KPI movements.\");\n}\n\nlet insights = [];\n\nif (anomalies.length === 0) {\n  insights.push(\"Business performance is stable based on the latest KPI comparison.\");\n} else {\n  insights.push(\"One or more KPI anomalies were detected in the latest reporting period.\");\n}\n\ninsights.push(`Top revenue category: ${safeText(latest.top_product_category)}.`);\ninsights.push(`Top revenue subcategory: ${safeText(latest.top_product_subcategory)}.`);\ninsights.push(`Top revenue city: ${cityLabel(latest.top_city)}.`);\ninsights.push(`Top customer gender segment: ${genderLabel(latest.top_gender)}.`);\ninsights.push(`Top revenue age group: ${safeText(latest.top_age_group)}.`);\ninsights.push(`Female revenue contribution: ${round2(latest.female_revenue_pct)}%.`);\ninsights.push(`Male revenue contribution: ${round2(latest.male_revenue_pct)}%.`);\ninsights.push(`Average customer age: ${round2(latest.avg_customer_age)} years.`);\ninsights.push(`Highest return category: ${safeText(latest.top_return_category)}.`);\n\nreturn [\n  {\n    json: {\n      report_date: latest.report_date,\n\n      revenue: round2(latest.revenue),\n      total_transactions: Number(latest.total_transactions),\n      active_customers: Number(latest.active_customers),\n      total_quantity: Number(latest.total_quantity),\n      avg_order_value: round2(latest.avg_order_value),\n\n      return_amount: round2(latest.return_amount),\n      return_transactions: Number(latest.return_transactions),\n\n      revenue_change_percent: revenueChange,\n      transactions_change_percent: transactionsChange,\n      customers_change_percent: customersChange,\n      quantity_change_percent: quantityChange,\n      aov_change_percent: aovChange,\n      return_amount_change_percent: returnAmountChange,\n      return_transactions_change_percent: returnTxnChange,\n\n      avg_customer_age: round2(latest.avg_customer_age),\n      female_revenue_pct: round2(latest.female_revenue_pct),\n      male_revenue_pct: round2(latest.male_revenue_pct),\n\n      top_gender: genderLabel(latest.top_gender),\n      top_city: cityLabel(latest.top_city),\n      top_product_category: safeText(latest.top_product_category),\n      top_product_subcategory: safeText(latest.top_product_subcategory),\n      top_return_category: safeText(latest.top_return_category),\n      top_age_group: safeText(latest.top_age_group),\n\n      anomalies,\n      root_causes: rootCauses,\n      insights,\n      anomaly_rules: anomalyRules,\n      anomaly_detected: anomalies.length > 0\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1216,
+        128
+      ],
+      "id": "f0a24d7c-c812-4b85-a134-1f1dd4797a3c",
+      "name": "KPI Calculation, Anomaly Detection, Root Causes"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Senior Business Analyst.\n\nAnalyze the provided business KPIs, customer insights, product insights, city performance, and anomaly indicators.\n\nGenerate a professional business report using EXACTLY the following structure:\n\nEXECUTIVE SUMMARY:\n\nKEY INSIGHTS:\n\nBUSINESS RISK:\n\nRECOMMENDED ACTIONS:\n\nRules:\n\n* Do not use markdown formatting.\n* Do not use *, **, -, bullet symbols, or numbered lists.\n* Keep section headers exactly as written above.\n* Under KEY INSIGHTS and RECOMMENDED ACTIONS, write each point on a separate line.\n* Use business language suitable for executives and stakeholders.\n* Reference customer behavior, product performance, city trends, age groups, and return patterns whenever relevant.\n* Recommendations must be specific, actionable, and directly linked to identified insights.\n* Avoid generic recommendations such as \"monitor performance closely\" unless supported by a specific business issue.\n* Use ₹ for monetary values.\n* Do not invent information that is not present in the data.\n* Focus on explaining WHY performance changed, not only WHAT changed.\n\nBusiness Data:\n\nReport Date: {{ $json.report_date }}\n\nRevenue: ₹{{ $json.revenue }}\nRevenue Change: {{ $json.revenue_change_percent }}%\n\nTransactions: {{ $json.total_transactions }}\nTransactions Change: {{ $json.transactions_change_percent }}%\n\nActive Customers: {{ $json.active_customers }}\nCustomer Change: {{ $json.customers_change_percent }}%\n\nQuantity Sold: {{ $json.total_quantity }}\nQuantity Change: {{ $json.quantity_change_percent }}%\n\nAverage Order Value: ₹{{ $json.avg_order_value }}\nAOV Change: {{ $json.aov_change_percent }}%\n\nReturn Amount: ₹{{ $json.return_amount }}\nReturn Amount Change: {{ $json.return_amount_change_percent }}%\n\nCustomer Intelligence:\n\nAverage Customer Age: {{ $json.avg_customer_age }}\n\nFemale Revenue Contribution: {{ $json.female_revenue_pct }}%\n\nMale Revenue Contribution: {{ $json.male_revenue_pct }}%\n\nTop Customer Gender Segment: {{ $json.top_gender }}\n\nTop Revenue City: {{ $json.top_city }}\n\nTop Revenue Age Group: {{ $json.top_age_group }}\n\nProduct Intelligence:\n\nTop Product Category: {{ $json.top_product_category }}\n\nTop Product Subcategory: {{ $json.top_product_subcategory }}\n\nHighest Return Category: {{ $json.top_return_category }}\n\nDetected Anomalies:\n\n{{ $json.anomalies.join('\\n') }}\n\nRoot Causes:\n\n{{ $json.root_causes.join('\\n') }}\n\nGenerate a concise executive-level analysis that combines KPI movements, customer behavior, product performance, city performance, and anomaly findings into a clear business narrative.\n",
+        "messages": {
+          "messageValues": []
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        -1008,
+        256
+      ],
+      "id": "6f8e2735-d14a-4ba8-a398-77203f93838d",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -1008,
+        448
+      ],
+      "id": "8b92fb42-c781-447f-97dd-a8746845a617",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "iTZ3j72OZfdWbaZJ",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1xmk7OE0LDZ595XNr0CKhMY9NP0_JT1rdVIQercF-TUo",
+          "mode": "list",
+          "cachedResultName": "AI_Business_Analyst_Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1xmk7OE0LDZ595XNr0CKhMY9NP0_JT1rdVIQercF-TUo/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1xmk7OE0LDZ595XNr0CKhMY9NP0_JT1rdVIQercF-TUo/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Root_Causes": "={{$json.root_causes_text}}",
+            "Anomalies": "={{$json.anomalies_text}}",
+            "Return_Amount": "={{$json.return_amount}}",
+            "Customers": "={{$json.active_customers}}",
+            "Transactions": "={{$json.total_transactions}}",
+            "Revenue_Change_Percent": "={{$json.revenue_change_percent}}",
+            "Revenue": "={{$json.revenue}}",
+            "Report_Date": "={{$json.report_date}}",
+            "AI_Report": "={{$json.ai_report_text}}",
+            "Created_At": "={{$now}}",
+            "Transactions_Change_Percent": "={{$json.transactions_change_percent}}",
+            "Customers_Change_Percent": "={{$json.customers_change_percent}}",
+            "Quantity_Sold": "={{$json.total_quantity}}",
+            "Quantity_Change_Percent": "={{$json.quantity_change_percent}}",
+            "Average_Order_Value": "={{$json.avg_order_value}}",
+            "AOV_Change_Percent": "={{$json.aov_change_percent}}",
+            "Return_Amount_Change_Percent": "={{$json.return_amount_change_percent}}",
+            "Average_Customer_Age": "={{$json.avg_customer_age}}",
+            "Female_Revenue_Percent": "={{$json.female_revenue_pct}}",
+            "Male_Revenue_Percent": "={{$json.male_revenue_pct}}",
+            "Top_Gender": "={{$json.top_gender_label}}",
+            "Top_City": "={{$json.top_city_label}}",
+            "Top_Age_Group": "={{$json.top_age_group}}",
+            "Top_Product_Category": "={{$json.top_product_category}}",
+            "Top_Product_Subcategory": "={{ $json.top_product_subcategory }}",
+            "Top_Return_Category": "={{ $json.top_return_category }}",
+            "Anomaly_Detected": "={{$json.anomaly_detected}}",
+            "Insights": "={{$json.insights_text}}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Report_Date",
+              "displayName": "Report_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Revenue",
+              "displayName": "Revenue",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Revenue_Change_Percent",
+              "displayName": "Revenue_Change_Percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Transactions",
+              "displayName": "Transactions",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Transactions_Change_Percent",
+              "displayName": "Transactions_Change_Percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Customers",
+              "displayName": "Customers",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customers_Change_Percent",
+              "displayName": "Customers_Change_Percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Quantity_Sold",
+              "displayName": "Quantity_Sold",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Quantity_Change_Percent",
+              "displayName": "Quantity_Change_Percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Average_Order_Value",
+              "displayName": "Average_Order_Value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "AOV_Change_Percent",
+              "displayName": "AOV_Change_Percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Return_Amount",
+              "displayName": "Return_Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Return_Amount_Change_Percent",
+              "displayName": "Return_Amount_Change_Percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Average_Customer_Age",
+              "displayName": "Average_Customer_Age",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Female_Revenue_Percent",
+              "displayName": "Female_Revenue_Percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Male_Revenue_Percent",
+              "displayName": "Male_Revenue_Percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Top_Gender",
+              "displayName": "Top_Gender",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Top_City",
+              "displayName": "Top_City",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Top_Age_Group",
+              "displayName": "Top_Age_Group",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Top_Product_Category",
+              "displayName": "Top_Product_Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Top_Product_Subcategory",
+              "displayName": "Top_Product_Subcategory",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Top_Return_Category",
+              "displayName": "Top_Return_Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Anomaly_Detected",
+              "displayName": "Anomaly_Detected",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Anomalies",
+              "displayName": "Anomalies",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Root_Causes",
+              "displayName": "Root_Causes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Insights",
+              "displayName": "Insights",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "AI_Report",
+              "displayName": "AI_Report",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Created_At",
+              "displayName": "Created_At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        0,
+        0
+      ],
+      "id": "fa386d7e-4c35-45b1-b911-62fc87ab7a8b",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "eN3oHJtkEF0GVJqN",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -704,
+        144
+      ],
+      "id": "a945d847-cdf1-4e96-bc20-7c72408232e5",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const json = item.json;\n\n  function genderLabel(value) {\n    if (value === \"F\") return \"Female\";\n    if (value === \"M\") return \"Male\";\n    return value || \"Not Available\";\n  }\n\n  function cityLabel(value) {\n    return value ? `City ${value}` : \"Not Available\";\n  }\n\n  // Clean labels\n  json.top_gender_label = genderLabel(json.top_gender);\n  json.top_city_label = cityLabel(json.top_city);\n\n  // Google Sheets text versions\n  json.anomalies_text = Array.isArray(json.anomalies)\n    ? json.anomalies.join(\"\\n\")\n    : (json.anomalies || \"No anomalies detected\");\n\n  json.root_causes_text = Array.isArray(json.root_causes)\n    ? json.root_causes.join(\"\\n\")\n    : (json.root_causes || \"No major root cause detected\");\n\n  json.insights_text = Array.isArray(json.insights)\n    ? json.insights.join(\"\\n\")\n    : (json.insights || \"No insights generated\");\n\n  json.anomaly_rules_text = Array.isArray(json.anomaly_rules)\n    ? json.anomaly_rules.join(\"\\n\")\n    : \"No anomaly rules found\";\n\n  // AI report plain text\n  json.ai_report_text = (json.text || \"\")\n    .replace(/<h3>Executive Summary<\\/h3>/gi, \"EXECUTIVE SUMMARY:\\n\")\n    .replace(/<h3>Key Insights<\\/h3>/gi, \"\\n\\nKEY INSIGHTS:\\n\")\n    .replace(/<h3>Business Risk<\\/h3>/gi, \"\\n\\nBUSINESS RISK:\\n\")\n    .replace(/<h3>Recommended Actions<\\/h3>/gi, \"\\n\\nRECOMMENDED ACTIONS:\\n\")\n    .replace(/<\\/p>/gi, \"\\n\")\n    .replace(/<p>/gi, \"\")\n    .replace(/<ul>|<\\/ul>/gi, \"\")\n    .replace(/<li>(.*?)<\\/li>/gi, \"$1\\n\")\n    .replace(/<[^>]*>/g, \"\")\n    .replace(/\\*\\*/g, \"\")\n    .replace(/\\*/g, \"\")\n    .replace(/^\\d+\\.\\s*/gm, \"\")\n    .replace(/^[•\\-]\\s*/gm, \"\")\n    .replace(/\\. ([A-Z])/g, \".\\n$1\")\n    .replace(/\\n{3,}/g, \"\\n\\n\")\n    .trim();\n\n  // Gmail / Slack readable HTML\n  json.ai_report_html = (json.ai_report_text || \"\")\n\n    .replace(\n      /EXECUTIVE SUMMARY:/g,\n      \"<br><b>EXECUTIVE SUMMARY</b><br>\"\n    )\n\n    .replace(\n      /KEY INSIGHTS:/g,\n      \"<b>KEY INSIGHTS</b><br>\"\n    )\n\n    .replace(\n      /BUSINESS RISK:/g,\n      \"<b>BUSINESS RISK</b><br>\"\n    )\n\n    .replace(\n      /RECOMMENDED ACTIONS:/g,\n      \"<b>RECOMMENDED ACTIONS</b><br>\"\n    )\n\n    .replace(/\\n\\n/g, \"<br><br>\")\n    .replace(/\\n/g, \"<br>\");\n\n  json.anomalies_html = Array.isArray(json.anomalies)\n    ? json.anomalies.map(a => `<li>${a}</li>`).join(\"\")\n    : \"<li>No anomalies detected</li>\";\n\n  json.root_causes_html = Array.isArray(json.root_causes)\n    ? json.root_causes.map(r => `<li>${r}</li>`).join(\"\")\n    : \"<li>No major root cause detected</li>\";\n\n  json.insights_html = Array.isArray(json.insights)\n    ? json.insights.map(i => `<li>${i}</li>`).join(\"\")\n    : \"<li>No insights generated</li>\";\n\n  json.anomaly_rules_html = Array.isArray(json.anomaly_rules)\n    ? json.anomaly_rules.map(rule => `<li>${rule}</li>`).join(\"\")\n    : \"<li>No anomaly rules found</li>\";\n\n  // Extra intelligence text for Gmail / Sheets / Slack\n  json.customer_product_summary_text =\n    `Top Gender Segment: ${json.top_gender_label}\\n` +\n    `Top Revenue City: ${json.top_city_label}\\n` +\n    `Top Age Group: ${json.top_age_group}\\n` +\n    `Average Customer Age: ${json.avg_customer_age} years\\n` +\n    `Female Revenue Contribution: ${json.female_revenue_pct}%\\n` +\n    `Male Revenue Contribution: ${json.male_revenue_pct}%\\n` +\n    `Top Product Category: ${json.top_product_category}\\n` +\n    `Top Product Subcategory: ${json.top_product_subcategory}\\n` +\n    `Highest Return Category: ${json.top_return_category}`;\n\n  json.customer_product_summary_html =\n    `<li><b>Top Gender Segment:</b> ${json.top_gender_label}</li>` +\n    `<li><b>Top Revenue City:</b> ${json.top_city_label}</li>` +\n    `<li><b>Top Age Group:</b> ${json.top_age_group}</li>` +\n    `<li><b>Average Customer Age:</b> ${json.avg_customer_age} years</li>` +\n    `<li><b>Female Revenue Contribution:</b> ${json.female_revenue_pct}%</li>` +\n    `<li><b>Male Revenue Contribution:</b> ${json.male_revenue_pct}%</li>` +\n    `<li><b>Top Product Category:</b> ${json.top_product_category}</li>` +\n    `<li><b>Top Product Subcategory:</b> ${json.top_product_subcategory}</li>` +\n    `<li><b>Highest Return Category:</b> ${json.top_return_category}</li>`;\n\n  const report = json.ai_report_text || \"\";\n\n  json.executive_summary_slide =\n    report\n      .split(\"KEY INSIGHTS:\")[0]\n      .replace(\"EXECUTIVE SUMMARY:\", \"\")\n      .trim();\n\n  json.key_insights_slide =\n    report\n      .split(\"KEY INSIGHTS:\")[1]\n      ?.split(\"BUSINESS RISK:\")[0]\n      ?.trim() || \"Key insights not available\";\n\n  json.business_risk_slide =\n    report\n      .split(\"BUSINESS RISK:\")[1]\n      ?.split(\"RECOMMENDED ACTIONS:\")[0]\n      ?.trim() || \"Business risk not available\";\n\n  json.recommended_actions_slide =\n    report\n      .split(\"RECOMMENDED ACTIONS:\")[1]\n      ?.trim() || \"Recommended actions not available\";\n\n  json.customer_product_slide = json.customer_product_summary_text;\n\n  return item;\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -496,
+        144
+      ],
+      "id": "fe0b076a-487c-4209-ab00-69cd40defcb5",
+      "name": "Format Arrays"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Clean Form Inputs').item.json.recipient_email }}",
+        "subject": "=AI Business Analyst Report - {{$json.report_date.split('T')[0]}}",
+        "message": "=<h2>📊 AI Business Analyst Report</h2>\n\n<p><b>Report Date:</b> {{$json.report_date.split('T')[0]}}</p>\n\n<hr>\n\n<h3>📌 KPI Summary</h3>\n\n<ul>\n  <li><b>Revenue:</b> ₹{{ Number($json.revenue).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</li>\n  <li><b>Revenue Change:</b> {{$json.revenue_change_percent}}%</li>\n\n  <li><b>Transactions:</b> {{$json.total_transactions}}</li>\n  <li><b>Transaction Change:</b> {{$json.transactions_change_percent}}%</li>\n\n  <li><b>Customers:</b> {{$json.active_customers}}</li>\n  <li><b>Customer Change:</b> {{$json.customers_change_percent}}%</li>\n\n  <li><b>Quantity Sold:</b> {{$json.total_quantity}}</li>\n  <li><b>Quantity Change:</b> {{$json.quantity_change_percent}}%</li>\n\n  <li><b>Average Order Value:</b> ₹{{ Number($json.avg_order_value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</li>\n  <li><b>AOV Change:</b> {{$json.aov_change_percent}}%</li>\n\n  <li><b>Return Amount:</b> ₹{{ Number($json.return_amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</li>\n  <li><b>Return Amount Change:</b> {{$json.return_amount_change_percent}}%</li>\n</ul>\n\n<hr>\n\n<h3>👥 Customer & Product Intelligence</h3>\n\n<ul>\n{{$json.customer_product_summary_html}}\n</ul>\n\n<hr>\n\n<h3>⚠️ Detected Anomalies</h3>\n\n<ul>\n{{$json.anomalies_html}}\n</ul>\n\n<hr>\n\n<h3>🔍 Root Causes</h3>\n\n<ul>\n{{$json.root_causes_html}}\n</ul>\n\n<hr>\n\n<h3>🤖 AI Business Analysis</h3>\n\n{{$json.ai_report_html}}\n\n<hr>\n\n<h3>📏 Anomaly Rules Used</h3>\n\n<ul>\n{{$json.anomaly_rules_html}}\n</ul>\n\n<hr>\n\n<h3>📂 Additional Resources</h3>\n\n<p>\n<b>📊 Executive Presentation:</b><br>\n<a href=\"https://docs.google.com/presentation/d/{{$node['Copy File'].json['id']}}/edit\">\nOpen Executive Presentation\n</a>\n</p>\n\n<p>\n<b>📈 Historical KPI Repository:</b><br>\n<a href=\"https://docs.google.com/spreadsheets/d/1xmk7OE0LDZ595XNr0CKhMY9NP0_JT1rdVIQercF-TUo/edit?usp=sharing\">\nOpen KPI Repository\n</a>\n</p>\n\n<hr>\n\n<p>\n<i>\nThis report was automatically generated by the AI Business Analyst Agent using PostgreSQL data extraction, KPI computation, customer intelligence analysis, product intelligence analysis, anomaly detection, root cause analysis, AI-generated business insights, Google Sheets logging, Google Slides executive reporting, Gmail distribution, and Slack notifications.\n\n<br><br>\nGenerated On: {{$now}}\n</i>\n</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        768,
+        288
+      ],
+      "id": "78d96e84-ca63-449b-8a9f-b1679711d2c0",
+      "name": "Send a message",
+      "webhookId": "944893c0-fe1c-4f32-a6eb-045c5c38cfcc",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "PTnAhtHvSigvXFdU",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "replaceText",
+        "presentationId": "={{ $json.id }}",
+        "textUi": {
+          "textValues": [
+            {
+              "pageObjectIds": [
+                "p1"
+              ],
+              "text": "=REPORT_DATE",
+              "replaceText": "={{ new Date($node[\"Format Arrays\"].json[\"report_date\"]).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) }}"
+            },
+            {
+              "matchCase": true,
+              "pageObjectIds": [
+                "p2"
+              ],
+              "text": "REVENUE",
+              "replaceText": "=Revenue: ₹{{ Number($node[\"Format Arrays\"].json[\"revenue\"]).toLocaleString('en-IN', { maximumFractionDigits: 2 }) }}"
+            },
+            {
+              "matchCase": true,
+              "pageObjectIds": [
+                "p2"
+              ],
+              "text": "CHANGE_R",
+              "replaceText": "=Revenue Change: {{$node[\"Format Arrays\"].json[\"revenue_change_percent\"]}}%"
+            },
+            {
+              "pageObjectIds": [
+                "p2"
+              ],
+              "text": "TRANSACTIONS",
+              "replaceText": "=Transactions: {{$node[\"Format Arrays\"].json[\"total_transactions\"]}}"
+            },
+            {
+              "pageObjectIds": [
+                "p2"
+              ],
+              "text": "CUSTOMERS",
+              "replaceText": "=Customers: {{$node[\"Format Arrays\"].json[\"active_customers\"]}}"
+            },
+            {
+              "pageObjectIds": [
+                "p2"
+              ],
+              "text": "AOV",
+              "replaceText": "=Average Order Value: ₹{{ Number($node[\"Format Arrays\"].json[\"avg_order_value\"]).toLocaleString('en-IN', { maximumFractionDigits: 2 }) }}"
+            },
+            {
+              "pageObjectIds": [
+                "p2"
+              ],
+              "text": "RETURNS",
+              "replaceText": "=Return Amount: ₹{{ Number($node[\"Format Arrays\"].json[\"return_amount\"]).toLocaleString('en-IN', { maximumFractionDigits: 2 }) }}"
+            },
+            {
+              "pageObjectIds": [
+                "p3"
+              ],
+              "text": "ANOMALIES_",
+              "replaceText": "={{$node[\"Format Arrays\"].json[\"anomalies_text\"]}}"
+            },
+            {
+              "pageObjectIds": [
+                "p4"
+              ],
+              "text": "ROOT_CAUSES",
+              "replaceText": "={{$node[\"Format Arrays\"].json[\"root_causes_text\"]}}"
+            },
+            {
+              "pageObjectIds": [
+                "p5"
+              ],
+              "text": "EXECUTIVE_SUMMARY",
+              "replaceText": "={{$node[\"PPT Extract Code\"].json[\"executive_summary_slide\"]}}"
+            },
+            {
+              "pageObjectIds": [
+                "p6"
+              ],
+              "text": "RECOMMENDED_ACTIONS",
+              "replaceText": "={{$node[\"PPT Extract Code\"].json[\"recommended_actions_slide\"]}}"
+            },
+            {
+              "pageObjectIds": [
+                "g3e8e564040f_0_0"
+              ],
+              "text": "KEY_INSIGHTS",
+              "replaceText": "={{$node[\"PPT Extract Code\"].json[\"key_insights_slide\"]}}"
+            },
+            {
+              "pageObjectIds": [
+                "g3e8e564040f_0_5"
+              ],
+              "text": "BUSINESS_RISK",
+              "replaceText": "={{$node[\"PPT Extract Code\"].json[\"business_risk_slide\"]}}"
+            },
+            {
+              "pageObjectIds": [
+                "g3ea0ebefc2e_0_0"
+              ],
+              "text": "=AVG_CUSTOMER_AGE",
+              "replaceText": "=Avg Customer Age: {{ Number($('PPT Extract Code').item.json.avg_customer_age).toFixed(2) + ' years' }}"
+            },
+            {
+              "pageObjectIds": [
+                "g3ea0ebefc2e_0_0"
+              ],
+              "text": "FEMALE_REVENUE_PCT",
+              "replaceText": "=Female Revenue Percentage: {{ Number($('PPT Extract Code').item.json.female_revenue_pct).toFixed(2) + '%' }}"
+            },
+            {
+              "pageObjectIds": [
+                "g3ea0ebefc2e_0_0"
+              ],
+              "text": "MALE_REVENUE_PCT",
+              "replaceText": "=Male Revenue Percentage: {{ Number($('PPT Extract Code').item.json.male_revenue_pct).toFixed(2) + '%' }}"
+            },
+            {
+              "pageObjectIds": [
+                "g3ea0ebefc2e_0_0"
+              ],
+              "text": "TOP_GENDER",
+              "replaceText": "=Top gender: {{ $('PPT Extract Code').item.json.top_gender }}"
+            },
+            {
+              "pageObjectIds": [
+                "g3ea0ebefc2e_0_0"
+              ],
+              "text": "TOP_CITY",
+              "replaceText": "=Top City: {{ $('PPT Extract Code').item.json.top_city }}"
+            },
+            {
+              "pageObjectIds": [
+                "g3ea0ebefc2e_0_0"
+              ],
+              "text": "TOP_AGE_GROUP",
+              "replaceText": "=Top Age Group: {{ $('PPT Extract Code').item.json.top_age_group }}"
+            },
+            {
+              "pageObjectIds": [
+                "g3ea0ebefc2e_0_0"
+              ],
+              "text": "TOP_PRODUCT_CATEGORY",
+              "replaceText": "=Top product Category: {{ $('PPT Extract Code').item.json.top_product_category }}"
+            },
+            {
+              "pageObjectIds": [
+                "g3ea0ebefc2e_0_0"
+              ],
+              "text": "TOP_PRODUCT_SUBCATEGORY",
+              "replaceText": "=Top product Sub Category: {{ $('PPT Extract Code').item.json.top_product_subcategory }}"
+            },
+            {
+              "pageObjectIds": [
+                "g3ea0ebefc2e_0_0"
+              ],
+              "text": "TOP_RETURN_CATEGORY",
+              "replaceText": "=Top Return Category: {{ $('PPT Extract Code').item.json.top_return_category }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSlides",
+      "typeVersion": 2,
+      "position": [
+        256,
+        288
+      ],
+      "id": "2e0eb18a-b456-4d32-b5a7-67b4c77737e9",
+      "name": "Replace text in a presentation",
+      "credentials": {
+        "googleSlidesOAuth2Api": {
+          "id": "ZnQTMT50AcBsdake",
+          "name": "Google Slides OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const json = $input.first().json;\n\nreturn [\n  {\n    json: {\n      ...json,\n\n      executive_summary_slide: json.executive_summary_slide || \"\",\n\n      key_insights_slide: json.key_insights_slide || \"\",\n\n      business_risk_slide: json.business_risk_slide || \"\",\n\n      recommended_actions_slide: json.recommended_actions_slide || \"\",\n\n      customer_product_slide: json.customer_product_slide || \"\",\n\n      anomalies_slide: json.anomalies_text || \"\",\n\n      root_causes_slide: json.root_causes_text || \"\"\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        288
+      ],
+      "id": "aed7ba83-9b36-493c-ae90-02dc4827a398",
+      "name": "PPT Extract Code"
+    },
+    {
+      "parameters": {
+        "operation": "copy",
+        "fileId": {
+          "__rl": true,
+          "value": "14eJS2KbgHa0Qq7XqyiIjqexzguSmqUUyKSWqQRr3zlk",
+          "mode": "list",
+          "cachedResultName": "AI_Business_Analyst_Template",
+          "cachedResultUrl": "https://docs.google.com/presentation/d/14eJS2KbgHa0Qq7XqyiIjqexzguSmqUUyKSWqQRr3zlk/edit?usp=drivesdk"
+        },
+        "name": "=AI_Business_Report_{{ $node[\"Format Arrays\"].json[\"report_date\"].split(\"T\")[0] }}",
+        "sameFolder": false,
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1mkBodRIU6m5Griz_h5Go8YIczi-MYNGj",
+          "mode": "list",
+          "cachedResultName": "AI Business Reports",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1mkBodRIU6m5Griz_h5Go8YIczi-MYNGj"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        16,
+        288
+      ],
+      "id": "89ce9af0-6ae3-40b4-b3e4-07703363a9db",
+      "name": "Copy File",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "pIKKZMhekct9lmBZ",
+          "name": "Google Drive OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "numberInputs": 3,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        512,
+        128
+      ],
+      "id": "0ffeea50-7c48-44e6-943f-5218761c8445",
+      "name": "Merge1"
+    },
+    {
+      "parameters": {
+        "formTitle": "AI Business Analyst Report Generator",
+        "formDescription": "Generate an automated business performance report by selecting a reporting period and providing an email address.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Year (2011-2014)",
+              "fieldType": "dropdown",
+              "fieldName": "selected_year",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "2011"
+                  },
+                  {
+                    "option": "2012"
+                  },
+                  {
+                    "option": "2013"
+                  },
+                  {
+                    "option": "2014"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Month (1-12)",
+              "fieldType": "dropdown",
+              "fieldName": "selected_month",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "1"
+                  },
+                  {
+                    "option": "2"
+                  },
+                  {
+                    "option": "3"
+                  },
+                  {
+                    "option": "4"
+                  },
+                  {
+                    "option": "5"
+                  },
+                  {
+                    "option": "6"
+                  },
+                  {
+                    "option": "7"
+                  },
+                  {
+                    "option": "8"
+                  },
+                  {
+                    "option": "9"
+                  },
+                  {
+                    "option": "10"
+                  },
+                  {
+                    "option": "11"
+                  },
+                  {
+                    "option": "12"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email Address",
+              "fieldType": "email",
+              "fieldName": "recipient_email",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        -2064,
+        128
+      ],
+      "id": "a265fa7b-16de-4287-ba70-507f1d995449",
+      "name": "Form Trigger",
+      "webhookId": "5b6785e2-6b28-41bc-93d7-a300ae0cc529"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nreturn [\n  {\n    json: {\n      selected_year: Number(data.selected_year),\n      selected_month: Number(data.selected_month),\n      recipient_email: String(data.recipient_email || \"\")\n        .replace(/\\s/g, \"\")\n        .trim()\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1856,
+        128
+      ],
+      "id": "b92e1330-092f-4317-89e3-2c37b03a8d78",
+      "name": "Clean Form Inputs"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH enriched_transactions AS (\n    SELECT \n        TO_DATE(t.tran_date, 'DD-MM-YYYY') AS report_date,\n        t.total_amt,\n        t.\"Qty\",\n        t.cust_id,\n        t.prod_cat_code,\n        t.prod_subcat_code,\n\n        c.\"Gender\" AS gender,\n        c.\"city_code\" AS city_code,\n        TO_DATE(c.\"DOB\", 'DD-MM-YYYY') AS dob,\n\n        p.\"prod_cat\" AS prod_cat,\n        p.\"prod_subcat\" AS prod_subcat\n    FROM \"Transactions\" t\n    LEFT JOIN \"Customers\" c\n        ON t.cust_id = c.\"customer_Id\"\n    LEFT JOIN \"Prod_cat_info\" p\n        ON t.prod_cat_code = p.\"prod_cat_code\"\n       AND t.prod_subcat_code = p.\"prod_sub_cat_code\"\n),\n\nmonthly_scope AS (\n    SELECT *\n    FROM enriched_transactions\n    WHERE EXTRACT(YEAR FROM report_date) = {{ $json.selected_year }}\n      AND EXTRACT(MONTH FROM report_date) = {{ $json.selected_month }}\n),\n\ndaily_kpis AS (\n    SELECT \n        report_date,\n\n        SUM(CASE WHEN total_amt > 0 THEN total_amt ELSE 0 END) AS revenue,\n        COUNT(CASE WHEN total_amt > 0 THEN 1 END) AS total_transactions,\n        COUNT(DISTINCT CASE WHEN total_amt > 0 THEN cust_id END) AS active_customers,\n        SUM(CASE WHEN \"Qty\" > 0 THEN \"Qty\" ELSE 0 END) AS total_quantity,\n\n        CAST(\n            (\n                SUM(CASE WHEN total_amt > 0 THEN total_amt ELSE 0 END)::numeric /\n                NULLIF(COUNT(CASE WHEN total_amt > 0 THEN 1 END), 0)\n            ) AS NUMERIC(12,2)\n        ) AS avg_order_value,\n\n        ABS(SUM(CASE WHEN total_amt < 0 THEN total_amt ELSE 0 END)) AS return_amount,\n        COUNT(CASE WHEN total_amt < 0 THEN 1 END) AS return_transactions\n\n    FROM monthly_scope\n    GROUP BY report_date\n),\n\nmonthly_summary AS (\n    SELECT\n        SUM(CASE WHEN total_amt > 0 THEN total_amt ELSE 0 END) AS monthly_revenue,\n\n        CAST(\n            AVG(\n                CASE \n                    WHEN dob IS NOT NULL \n                    THEN EXTRACT(YEAR FROM AGE(report_date, dob))\n                    ELSE NULL\n                END\n            ) AS NUMERIC(10,2)\n        ) AS avg_customer_age,\n\n        CAST(\n            (\n                SUM(CASE WHEN LOWER(gender) IN ('f', 'female') AND total_amt > 0 THEN total_amt ELSE 0 END)::numeric\n                / NULLIF(SUM(CASE WHEN total_amt > 0 THEN total_amt ELSE 0 END), 0) * 100\n            ) AS NUMERIC(10,2)\n        ) AS female_revenue_pct,\n\n        CAST(\n            (\n                SUM(CASE WHEN LOWER(gender) IN ('m', 'male') AND total_amt > 0 THEN total_amt ELSE 0 END)::numeric\n                / NULLIF(SUM(CASE WHEN total_amt > 0 THEN total_amt ELSE 0 END), 0) * 100\n            ) AS NUMERIC(10,2)\n        ) AS male_revenue_pct\n    FROM monthly_scope\n),\n\ntop_gender AS (\n    SELECT gender AS top_gender\n    FROM monthly_scope\n    WHERE total_amt > 0 AND gender IS NOT NULL\n    GROUP BY gender\n    ORDER BY SUM(total_amt) DESC\n    LIMIT 1\n),\n\ntop_city AS (\n    SELECT city_code AS top_city\n    FROM monthly_scope\n    WHERE total_amt > 0 AND city_code IS NOT NULL\n    GROUP BY city_code\n    ORDER BY SUM(total_amt) DESC\n    LIMIT 1\n),\n\ntop_product_category AS (\n    SELECT prod_cat AS top_product_category\n    FROM monthly_scope\n    WHERE total_amt > 0 AND prod_cat IS NOT NULL\n    GROUP BY prod_cat\n    ORDER BY SUM(total_amt) DESC\n    LIMIT 1\n),\n\ntop_product_subcategory AS (\n    SELECT prod_subcat AS top_product_subcategory\n    FROM monthly_scope\n    WHERE total_amt > 0 AND prod_subcat IS NOT NULL\n    GROUP BY prod_subcat\n    ORDER BY SUM(total_amt) DESC\n    LIMIT 1\n),\n\ntop_return_category AS (\n    SELECT prod_cat AS top_return_category\n    FROM monthly_scope\n    WHERE total_amt < 0 AND prod_cat IS NOT NULL\n    GROUP BY prod_cat\n    ORDER BY ABS(SUM(total_amt)) DESC\n    LIMIT 1\n),\n\ntop_age_group AS (\n    SELECT age_group AS top_age_group\n    FROM (\n        SELECT\n            CASE \n                WHEN EXTRACT(YEAR FROM AGE(report_date, dob)) < 25 THEN 'Below 25'\n                WHEN EXTRACT(YEAR FROM AGE(report_date, dob)) BETWEEN 25 AND 34 THEN '25-34'\n                WHEN EXTRACT(YEAR FROM AGE(report_date, dob)) BETWEEN 35 AND 44 THEN '35-44'\n                WHEN EXTRACT(YEAR FROM AGE(report_date, dob)) BETWEEN 45 AND 54 THEN '45-54'\n                ELSE '55+'\n            END AS age_group,\n            SUM(CASE WHEN total_amt > 0 THEN total_amt ELSE 0 END) AS age_group_revenue\n        FROM monthly_scope\n        WHERE dob IS NOT NULL\n        GROUP BY age_group\n    ) x\n    ORDER BY age_group_revenue DESC\n    LIMIT 1\n)\n\nSELECT \n    d.*,\n\n    ms.avg_customer_age,\n    ms.female_revenue_pct,\n    ms.male_revenue_pct,\n\n    tg.top_gender,\n    tc.top_city,\n    tpc.top_product_category,\n    tps.top_product_subcategory,\n    trc.top_return_category,\n    tag.top_age_group\n\nFROM daily_kpis d\nCROSS JOIN monthly_summary ms\nLEFT JOIN top_gender tg ON TRUE\nLEFT JOIN top_city tc ON TRUE\nLEFT JOIN top_product_category tpc ON TRUE\nLEFT JOIN top_product_subcategory tps ON TRUE\nLEFT JOIN top_return_category trc ON TRUE\nLEFT JOIN top_age_group tag ON TRUE\nWHERE d.total_transactions > 0\nORDER BY d.report_date DESC;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -1648,
+        128
+      ],
+      "id": "47a6f899-8efc-4888-be85-ffcb0a58892c",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "JlBm9ymSuEbvPGS3",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0B8WDE457B",
+          "mode": "list",
+          "cachedResultName": "business-reports"
+        },
+        "text": "=📊 *AI BUSINESS ANALYST REPORT*\n\n*Report Date:* {{ $node[\"Format Arrays\"].json[\"report_date\"].split(\"T\")[0] }}\n\n*📌 KPI Summary*\n• Revenue: ₹{{ Number($node[\"Format Arrays\"].json[\"revenue\"]).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}\n• Revenue Change: {{ $node[\"Format Arrays\"].json[\"revenue_change_percent\"] }}%\n• Transactions: {{ $node[\"Format Arrays\"].json[\"total_transactions\"] }}\n• Transaction Change: {{ $node[\"Format Arrays\"].json[\"transactions_change_percent\"] }}%\n• Customers: {{ $node[\"Format Arrays\"].json[\"active_customers\"] }}\n• Customer Change: {{ $node[\"Format Arrays\"].json[\"customers_change_percent\"] }}%\n• Quantity Sold: {{ $node[\"Format Arrays\"].json[\"total_quantity\"] }}\n• Quantity Change: {{ $node[\"Format Arrays\"].json[\"quantity_change_percent\"] }}%\n• Average Order Value: ₹{{ Number($node[\"Format Arrays\"].json[\"avg_order_value\"]).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}\n• AOV Change: {{ $node[\"Format Arrays\"].json[\"aov_change_percent\"] }}%\n• Return Amount: ₹{{ Number($node[\"Format Arrays\"].json[\"return_amount\"]).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}\n• Return Amount Change: {{ $node[\"Format Arrays\"].json[\"return_amount_change_percent\"] }}%\n\n*👥 Customer & Product Intelligence*\n{{ $node[\"Format Arrays\"].json[\"customer_product_summary_text\"] }}\n\n*⚠️ Detected Anomalies*\n{{ $node[\"Format Arrays\"].json[\"anomalies_text\"] }}\n\n*🔍 Root Causes*\n{{ $node[\"Format Arrays\"].json[\"root_causes_text\"] }}\n\n*🤖 AI Business Analysis*\n{{ $node[\"Format Arrays\"].json[\"ai_report_text\"] }}\n\n*📑 Executive Presentation*\nhttps://docs.google.com/presentation/d/{{ $node[\"Copy File\"].json[\"id\"] }}/edit\n\n*📈 Historical KPI Repository*\nhttps://docs.google.com/spreadsheets/d/1xmk7OE0LDZ595XNr0CKhMY9NP0_JT1rdVIQercF-TUo/edit?usp=sharing",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        768,
+        -32
+      ],
+      "id": "58a5fd01-55d0-4a80-89fe-a340b72f3405",
+      "name": "Send a message1",
+      "webhookId": "fa5505b8-0cb7-4b10-a949-5cc809c11f14",
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "0YoNXn4MEDbXztLW",
+          "name": "Slack OAuth2 API"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "KPI Calculation, Anomaly Detection, Root Causes": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Format Arrays",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Arrays": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "PPT Extract Code",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "PPT Extract Code": {
+      "main": [
+        [
+          {
+            "node": "Copy File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace text in a presentation": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Copy File": {
+      "main": [
+        [
+          {
+            "node": "Replace text in a presentation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Form Trigger": {
+      "main": [
+        [
+          {
+            "node": "Clean Form Inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Form Inputs": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "KPI Calculation, Anomaly Detection, Root Causes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "19927953-30a5-4d43-8aa1-eefaffd85cdb",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3cbda172091495e355083ae42761dfb2f4707198f5791a038b88f8b2b2004efe"
+  },
+  "nodeGroups": [],
+  "id": "azNwK6rViWVifvNo",
+  "tags": []
+}

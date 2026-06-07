@@ -156,7 +156,11 @@ Executive business summary posted automatically to Slack.
 
 ---
 
-## Deployment
+## Project Resources
+
+### GitHub Repository
+
+https://github.com/yatesh622/AI_Business_Analyst_Agent
 
 ### Web Form
 
